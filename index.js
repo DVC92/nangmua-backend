@@ -8,26 +8,24 @@ const axios = require('axios');
 
 // --- 2. CÀI ĐẶT SERVER ---
 const app = express();
-const PORT = 4000;
+// ⚠️ LỖI ĐÃ SỬA: Lấy cổng (PORT) từ Render, nếu chạy local thì dùng 4000
+const PORT = process.env.PORT || 4000;
 
 // --- 3. CÀI ĐẶT MIDDLEWARE ---
 app.use(cors());
 app.use(express.json());
 
-// --- 4. KẾT NỐI DATABASE (ĐÃ XÓA) ---
-// (Toàn bộ code mongoose.connect và UserSchema đã bị xóa)
-
-// --- 5. "DATABASE" GIẢ LẬP (DÙNG MẢNG) ---
-let users = []; // ⚠️ SỬ DỤNG LẠI MẢNG (SẼ BỊ RESET KHI TẮT SERVER)
+// --- 4. "DATABASE" GIẢ LẬP (DÙNG MẢNG) ---
+let users = [];
 let userIdCounter = 1;
 
 const JWT_SECRET = "day_la_mot_chuoi_bi_mat_rat_dai_va_khong_doan_duoc";
 
-// --- 6. CÁC BIẾN MÔI TRƯỜNG/KHÓA BÍ MẬT (GIỮ NGUYÊN) ---
-const WEATHER_API_KEY = "bdb596f7ea1c48679ec110432250711";
+// --- 5. CÁC BIẾN MÔI TRƯỜNG/KHÓA BÍ MẬT ---
+const WEATHER_API_KEY = "bdb596f7ea1c48679ec110432250711"; // Key thời tiết
 const WEATHER_API_URL = 'https://api.weatherapi.com/v1/forecast.json';
 
-// --- 7. CÁC HÀM HỖ TRỢ (GIỮ NGUYÊN) ---
+// --- 6. CÁC HÀM HỖ TRỢ ---
 const mapConditionToClass = (code) => {
     if (code === 1000) return 'sunny';
     if (code >= 1180 && code <= 1201) return 'rainy';
@@ -42,94 +40,61 @@ const getIconUrl = (iconUrl) => {
     return `https:${iconUrl}`;
 };
 
-// --- 8. CẬP NHẬT API ENDPOINTS (DÙNG MẢNG) ---
+// --- 7. API ENDPOINTS ---
 
-/**
- * API ĐĂNG KÝ (REGISTER)
- * (Cập nhật để dùng mảng)
- */
+// ... (API /register giữ nguyên) ...
 app.post('/register', async (req, res) => {
     try {
         const { username, email, password } = req.body;
-
-        // 2. Kiểm tra email (Tìm trong mảng)
         const existingUser = users.find(u => u.email === email);
         if (existingUser) {
             return res.status(400).json({ message: "Email này đã được đăng ký." });
         }
-
-        // 3. Băm mật khẩu
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
-
-        // 4. Tạo người dùng mới
         const newUser = {
             id: userIdCounter++,
             username: username,
             email: email,
-            password: hashedPassword // Lưu mật khẩu đã băm
+            password: hashedPassword
         };
-
-        // 5. Lưu vào mảng
         users.push(newUser);
-
         console.log("Database Users hien tai:", users);
         res.status(201).json({ message: "Đăng ký thành công! Vui lòng đăng nhập." });
-
     } catch (error) {
         res.status(500).json({ message: "Lỗi server", error: error.message });
     }
 });
 
-/**
- * API ĐĂNG NHẬP (LOGIN)
- * (Cập nhật để dùng mảng)
- */
+// ... (API /login giữ nguyên) ...
 app.post('/login', async (req, res) => {
     try {
         const { email, password } = req.body;
-
-        // 2. Tìm người dùng trong mảng
         const user = users.find(u => u.email === email);
         if (!user) {
             return res.status(400).json({ message: "Sai email hoặc mật khẩu." });
         }
-
-        // 3. So sánh mật khẩu
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
             return res.status(400).json({ message: "Sai email hoặc mật khẩu." });
         }
-
-        // 4. Tạo Token
         const token = jwt.sign(
             { id: user.id, email: user.email },
             JWT_SECRET,
             { expiresIn: '1h' }
         );
-
-        // 5. Trả về Token
         res.status(200).json({
             message: "Đăng nhập thành công",
             token: token,
-            user: {
-                id: user.id,
-                username: user.username,
-                email: user.email
-            }
+            user: { id: user.id, username: user.username, email: user.email }
         });
-
     } catch (error) {
         res.status(500).json({ message: "Lỗi server", error: error.message });
     }
 });
 
-/**
- * API LẤY DỮ LIỆU THỜI TIẾT
- * (Giữ nguyên, không thay đổi)
- */
+// ... (API /weather giữ nguyên) ...
 app.get('/weather', async (req, res) => {
-    // ⚠️ Chỗ này là 'q' (query) chứ không phải 'city'
     const { q } = req.query;
 
     if (!q) {
@@ -140,7 +105,7 @@ app.get('/weather', async (req, res) => {
         const response = await axios.get(WEATHER_API_URL, {
             params: {
                 key: WEATHER_API_KEY,
-                q: q, // Lấy query từ React (có thể là "Hanoi" hoặc "lat,lng")
+                q: q,
                 days: 10,
                 aqi: 'no',
                 alerts: 'no',
@@ -149,8 +114,6 @@ app.get('/weather', async (req, res) => {
         });
 
         const data = response.data;
-
-        // --- BIẾN ĐỔI DỮ LIỆU ---
         const current = {
             city: data.location.name,
             description: data.current.condition.text,
@@ -159,9 +122,7 @@ app.get('/weather', async (req, res) => {
             icon: getIconUrl(data.current.condition.icon),
             conditionCode: mapConditionToClass(data.current.condition.code)
         };
-
         const currentHour = new Date(data.location.localtime).getHours();
-
         const todayHours = data.forecast.forecastday[0].hour
             .filter(hour => new Date(hour.time).getHours() >= currentHour)
             .map((hour, index) => ({
@@ -170,9 +131,7 @@ app.get('/weather', async (req, res) => {
                 humidity: hour.humidity,
                 temp: Math.round(hour.temp_c)
             }));
-
         const remainingHoursNeeded = 24 - todayHours.length;
-
         const tomorrowHours = data.forecast.forecastday[1].hour
             .filter((hour, index) => index < remainingHoursNeeded)
             .map(hour => ({
@@ -181,9 +140,7 @@ app.get('/weather', async (req, res) => {
                 humidity: hour.humidity,
                 temp: Math.round(hour.temp_c)
             }));
-
         const hourly = [...todayHours, ...tomorrowHours];
-
         const daily = data.forecast.forecastday.map((day, index) => ({
             day: index === 0 ? "Hôm nay" : new Date(day.date).toLocaleDateString('vi-VN', { weekday: 'short' }),
             icon: getIconUrl(day.day.condition.icon),
@@ -191,15 +148,11 @@ app.get('/weather', async (req, res) => {
             temp_max: Math.round(day.day.maxtemp_c),
             temp_min: Math.round(day.day.mintemp_c)
         }));
-
         const today = {
             temp_max: daily[0].temp_max,
             temp_min: daily[0].temp_min
         };
-
-        // Trả về dữ liệu đã biến đổi cho React
         res.status(200).json({ current, today, hourly, daily });
-
     } catch (error) {
         console.error("Lỗi gọi WeatherAPI:", error.response?.data || error.message);
         res.status(500).json({ message: "Lỗi khi lấy dữ liệu thời tiết từ API bên ngoài." });
@@ -208,6 +161,7 @@ app.get('/weather', async (req, res) => {
 
 
 // --- 9. KHỞI CHẠY SERVER ---
+// ⚠️ LỖI ĐÃ SỬA: Nghe trên cổng của Render cung cấp
 app.listen(PORT, () => {
-    console.log(`>> Backend server (chế độ KHÔNG DB) dang chay tai http://localhost:${PORT}`);
+    console.log(`>> Backend server (chế độ KHÔNG DB) dang chay tai port ${PORT}`);
 });
